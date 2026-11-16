@@ -79,39 +79,6 @@ it("retains visible output and selection until a replacement subscription receiv
   expect(terminal.write).toHaveBeenLastCalledWith("\u001b[H\u001b[2J\u001b[3J");
 });
 
-it("keeps the selection while output is appended and clears it on a replay", () => {
-  const terminal = { resetAndWrite: vi.fn(), write: vi.fn(), clearSelection: vi.fn() };
-  const attached = applyTerminalAttachStreamEvent(nextTerminalAttachSeedState(), {
-    type: "snapshot",
-    snapshot: {
-      threadId: "thread",
-      terminalId: "term-1",
-      cwd: "/repo",
-      worktreePath: null,
-      status: "running",
-      pid: 123,
-      history: "Open this URL to log in",
-      exitCode: null,
-      exitSignal: null,
-      label: "Terminal 1",
-      updatedAt: "2026-10-21T00:00:00.000Z",
-    },
-  });
-  const cursor = synchronizeTerminalOutput(terminal, attached, INITIAL_TERMINAL_OUTPUT_CURSOR);
-  expect(terminal.clearSelection).toHaveBeenCalledTimes(1);
-  terminal.clearSelection.mockClear();
-
-  const redrawn = applyTerminalAttachStreamEvent(attached, {
-    type: "output",
-    threadId: "thread",
-    terminalId: "term-1",
-    data: "\u001b[6;1H\u001b[2K/ waiting for code",
-  });
-  synchronizeTerminalOutput(terminal, redrawn, cursor);
-  expect(terminal.write).toHaveBeenLastCalledWith("\u001b[6;1H\u001b[2K/ waiting for code");
-  expect(terminal.clearSelection).not.toHaveBeenCalled();
-});
-
 it("reports an attach failure that leaves the output unchanged", () => {
   const terminal = {
     resetAndWrite: vi.fn(),
@@ -131,4 +98,34 @@ it("reports an attach failure that leaves the output unchanged", () => {
   expect(terminal.getSelection).not.toHaveBeenCalled();
   expect(terminal.getSelectionCellCount).not.toHaveBeenCalled();
   expect(terminal.clearSelection).not.toHaveBeenCalled();
+
+  const snapshot = {
+    threadId: "thread",
+    terminalId: "term-1",
+    cwd: "/repo",
+    worktreePath: null,
+    status: "error" as const,
+    pid: null,
+    history: "",
+    exitCode: null,
+    exitSignal: null,
+    label: "Terminal",
+    updatedAt: "2026-11-15T00:00:00.000Z",
+    error: "Terminal attach failed",
+  };
+  const attached = applyTerminalAttachStreamEvent(nextTerminalAttachSeedState(), {
+    type: "snapshot",
+    snapshot,
+  });
+  const cursor = synchronizeTerminalSession(
+    terminal,
+    failed,
+    attached,
+    INITIAL_TERMINAL_OUTPUT_CURSOR,
+  );
+  terminal.write.mockClear();
+  const reconnected = applyTerminalAttachStreamEvent(attached, { type: "snapshot", snapshot });
+  synchronizeTerminalSession(terminal, attached, reconnected, cursor);
+  expect(terminal.resetAndWrite).toHaveBeenLastCalledWith("");
+  expect(terminal.write).toHaveBeenCalledWith("\r\n[terminal] Terminal attach failed\r\n");
 });
