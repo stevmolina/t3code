@@ -10,7 +10,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { createContext, useContext } from "react";
-import type { PluggableList } from "unified";
+import type { MarkdownExtensions } from "~/markdown/wordsHast";
 
 import { useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
 import { cn } from "~/lib/utils";
@@ -22,7 +22,7 @@ import { splitPullRequestBody, type PullRequestBodySegment } from "./pullRequest
 
 export const PullRequestMarkdownContext = createContext<{
   /** Stable per repository, so comments share one renderer and its parse cache. */
-  remarkPlugins: PluggableList;
+  extensions: MarkdownExtensions;
   lineBreaks: boolean;
   threadRef: ScopedThreadRef | null;
   /** The folder the thread's file panel opens paths from, when the panel sits beside a thread. */
@@ -30,6 +30,10 @@ export const PullRequestMarkdownContext = createContext<{
   /** The change request's `owner/name`, which can differ from the checkout the body renders in. */
   repository: string | null;
 } | null>(null);
+
+/** The list page panel that links in thread-less markdown open in; the Issues page provides its own. */
+export const PullRequestMarkdownPanelContext =
+  createContext<ScopedThreadRef>(PULL_REQUESTS_PANEL_REF);
 
 function PullRequestHostVideo({
   environmentId,
@@ -87,6 +91,7 @@ function PullRequestBodySegmentView({
 }) {
   const gt = useGT();
   const context = useContext(PullRequestMarkdownContext);
+  const listPanelRef = useContext(PullRequestMarkdownPanelContext);
   const repository = context?.repository ?? undefined;
   if (segment.kind === "table") {
     return (
@@ -130,9 +135,9 @@ function PullRequestBodySegmentView({
         cwd={linkCwd}
         imageBaseDir={cwd}
         threadRef={threadRef}
-        pullRequestPanelRef={threadRef ?? PULL_REQUESTS_PANEL_REF}
+        pullRequestPanelRef={threadRef ?? listPanelRef}
         environmentId={environmentId}
-        {...(context ? { extraRemarkPlugins: context.remarkPlugins } : {})}
+        {...(context ? { extensions: context.extensions } : {})}
         lineBreaks={lineBreaks}
         sourceControlMedia
         sourceControlMediaRepository={repository}

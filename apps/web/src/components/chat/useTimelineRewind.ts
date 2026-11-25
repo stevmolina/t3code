@@ -153,12 +153,13 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       rewindingThreadKeys: new Set(store.rewindingThreadKeys).add(routeThreadKey),
     }));
     setThreadError(activeThread.id, null);
-    try {
+    // React Compiler rejects try/finally here, so the cleanup rides on the promise.
+    const rewind = await (async () => {
       if (busy) {
         await onInterrupt();
         await waitForRollbackPoint(routeThreadRef, turnCount);
       }
-      const rewind = await rewindToMessage({
+      return rewindToMessage({
         message,
         environmentId,
         routeThreadRef,
@@ -166,30 +167,29 @@ export function useTimelineRewind(input: TimelineRewindInput) {
         turnCount,
         restoreFiles: restoreFiles ?? false,
         // Keep the live checkpoint identity when command context refetches a bounded window.
-        checkpoint: findRevertCheckpoint(serverProjection?.checkpoints ?? [], turnCount),
+        checkpoint: findRevertCheckpoint(serverProjection, turnCount),
         draftTarget: composerDraftTarget,
         composerHasPendingAttachments: composerRef.current?.hasPendingAttachments() === true,
         createAssetUrl: createAttachmentAssetUrl,
         revertThreadCheckpoint,
       });
-      if (rewind.error !== null) {
-        setThreadError(activeThread.id, rewind.error);
-        return;
-      }
-      if (currentRouteThreadKeyRef.current === routeThreadKey) {
-        const nextPrompt = rewind.prompt;
-        promptRef.current = nextPrompt;
-        composerRef.current?.resetCursorState({ prompt: nextPrompt, cursor: nextPrompt.length });
-        requestAnimationFrame(() => {
-          if (currentRouteThreadKeyRef.current === routeThreadKey)
-            composerRef.current?.focusAtEnd();
-        });
-      }
-    } finally {
+    })().finally(() => {
       useComposerDraftStore.setState((store) => {
         const remaining = new Set(store.rewindingThreadKeys);
         remaining.delete(routeThreadKey);
         return { rewindingThreadKeys: remaining };
+      });
+    });
+    if (rewind.error !== null) {
+      setThreadError(activeThread.id, rewind.error);
+      return;
+    }
+    if (currentRouteThreadKeyRef.current === routeThreadKey) {
+      const nextPrompt = rewind.prompt;
+      promptRef.current = nextPrompt;
+      composerRef.current?.resetCursorState({ prompt: nextPrompt, cursor: nextPrompt.length });
+      requestAnimationFrame(() => {
+        if (currentRouteThreadKeyRef.current === routeThreadKey) composerRef.current?.focusAtEnd();
       });
     }
   };

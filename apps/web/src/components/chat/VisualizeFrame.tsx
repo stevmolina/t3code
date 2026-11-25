@@ -1,4 +1,5 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { msg, useGT } from "gt-react";
 import {
   clampHtmlRenderHeight,
   htmlRenderFileName,
@@ -10,6 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
 import { useComposerHandleContext } from "~/composerHandleContext";
+import { m } from "~/i18n/messages";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
@@ -36,6 +38,7 @@ export function VisualizeFrame(props: {
   readonly render: HtmlRenderReference;
   readonly fallback: ReactNode;
 }) {
+  const gt = useGT();
   const { attachmentId, title } = props.render;
   const resource = {
     _tag: "attachment" as const,
@@ -74,7 +77,7 @@ export function VisualizeFrame(props: {
         setExpandedSrc(null);
         composerRef.current.focusAtEnd();
       } else {
-        toastManager.add({ type: "error", title: "Unable to add to chat" });
+        toastManager.add({ type: "error", title: m(msg("Unable to add to chat")) });
       }
     };
     window.addEventListener("message", draftFollowUp);
@@ -98,7 +101,7 @@ export function VisualizeFrame(props: {
           />
           <div className="absolute end-2 top-2 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/visualize:opacity-100 pointer-coarse:opacity-100">
             <Button
-              aria-label="Open full screen"
+              aria-label={gt("Open full screen")}
               size="icon-xs"
               variant="glass"
               onClick={() =>
