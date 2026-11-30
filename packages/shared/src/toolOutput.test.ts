@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   compactDynamicToolOutput,
   compactT3McpToolOutput,
+  htmlRenderFromToolItem,
   MAX_TOOL_OUTPUT_IMAGES,
   mcpToolResultOutput,
   SEND_TO_USER_MAX_LENGTH,
@@ -194,6 +195,33 @@ describe("compactDynamicToolOutput", () => {
         checks: [{ rerun: true }, { name: "missing-rerun" }],
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("htmlRenderFromToolItem", () => {
+  it("reads a card from a Grok MCP result stored before the adapter normalized it", () => {
+    const htmlRender = {
+      attachmentId: "2a13c4c4-2e7f-4aa1-9199-14b7791e0543-html",
+      title: "Texto que pegaría",
+      height: 1334,
+      heights: [[320, 2023]],
+    };
+    const output = {
+      type: "MCP",
+      tool_name: "html_render",
+      server_name: "t3-code",
+      output: {
+        OkayOutput: JSON.stringify({ htmlRender, message: "Shown to the reader above your reply" }),
+      },
+    };
+
+    expect(htmlRenderFromToolItem({ toolName: "t3-code.html_render", output })).toMatchObject({
+      attachmentId: htmlRender.attachmentId,
+      title: htmlRender.title,
+    });
+    expect(
+      compactDynamicToolOutput({ ...output, output: { Error: "MCP error -32602: bad input" } }),
+    ).toEqual({ isError: true });
   });
 });
 

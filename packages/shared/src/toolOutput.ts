@@ -112,6 +112,17 @@ function readResult(value: unknown, budget: ResultReadBudget, depth = 0): Result
     value.is_error === true ||
     value._tag === "OrchestratorMcpFailure" ||
     value.error != null;
+  // Grok threads stored before the adapter normalized MCP results keep this wrapper.
+  const grokResult =
+    value.type === "MCP" && Predicate.isObject(value.output) ? value.output : undefined;
+  const grokText = grokResult?.Error ?? grokResult?.OkayOutput;
+  if (typeof grokText === "string") {
+    const nested = readResult(grokText, budget, depth + 1);
+    return {
+      ...nested,
+      failed: failed || typeof grokResult?.Error === "string" || nested.failed,
+    };
+  }
   const terminal = typeof value.output === "string" ? value.output : "";
   const marker = terminal.indexOf(TERMINAL_OUTPUT_MARKER);
   const content =
