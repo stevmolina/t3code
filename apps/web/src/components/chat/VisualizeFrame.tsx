@@ -101,7 +101,7 @@ export function VisualizeFrame(props: {
           />
           <div className="absolute end-2 top-2 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/visualize:opacity-100 pointer-coarse:opacity-100">
             <Button
-              aria-label={gt("Open full screen")}
+              aria-label={gt`Open full screen`}
               size="icon-xs"
               variant="glass"
               onClick={() =>
