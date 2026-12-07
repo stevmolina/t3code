@@ -62,7 +62,6 @@ export interface SshConnectionInput {
 
 export interface BearerConnectionUpdateInput {
   readonly environmentId: EnvironmentId;
-  readonly label: string;
   readonly httpBaseUrl: string;
 }
 
@@ -269,7 +268,7 @@ const updateBearerConnection = Effect.fn(
     entry: Option.fromUndefinedOr(entry),
     credential,
   });
-  yield* registry.register(registration, { useRegistrationLabel: true });
+  yield* registry.register(registration);
 });
 
 export const prepareBearerConnectionUpdate = Effect.fn(
@@ -301,13 +300,8 @@ export const prepareBearerConnectionUpdate = Effect.fn(
     });
   }
 
-  const label = options.input.label.trim();
-  if (label === "") {
-    return yield* new ConnectionBlockedError({
-      reason: "configuration",
-      ...translatableDetail(msg("Environment label cannot be empty.")),
-    });
-  }
+  // The server names itself, so a new address keeps the saved name.
+  const label = entry.target.label;
   const httpBaseUrl = yield* Effect.try({
     try: () => normalizeHttpBaseUrl(options.input.httpBaseUrl),
     catch: (cause) =>
@@ -328,9 +322,7 @@ export const prepareBearerConnectionUpdate = Effect.fn(
     profile: new BearerConnectionProfile({
       connectionId,
       environmentId: options.input.environmentId,
-      // The profile keeps the server's name, so a label edited here is kept
-      // when the server reports a new name (see `routesWithServerLabel`).
-      label: entry.profile.value.label,
+      label,
       httpBaseUrl,
       wsBaseUrl: deriveWsBaseUrl(httpBaseUrl),
     }),
@@ -344,8 +336,7 @@ const provisionSshRegistration = Effect.fn(
   const gateway = yield* ClientCapabilities.SshEnvironmentGateway;
   const provisioned = yield* gateway.provision(input.target, input.expectedEnvironmentId);
   const connectionId = `ssh:${provisioned.environmentId}:${sshTargetKey(provisioned.bootstrap.target)}`;
-  const serverLabel = provisioned.label || provisioned.bootstrap.target.alias;
-  const label = input.label?.trim() || serverLabel;
+  const label = input.label?.trim() || provisioned.label || provisioned.bootstrap.target.alias;
 
   const registration = new SshConnectionRegistration({
     target: new SshConnectionTarget({
@@ -356,7 +347,7 @@ const provisionSshRegistration = Effect.fn(
     profile: new SshConnectionProfile({
       connectionId,
       environmentId: provisioned.environmentId,
-      label: serverLabel,
+      label,
       target: provisioned.bootstrap.target,
     }),
     credential: new BearerConnectionCredential({ token: provisioned.bearerToken }),
@@ -367,9 +358,6 @@ const provisionSshRegistration = Effect.fn(
     sshTunnelClaim: provisioned.bootstrap.tunnelClaim,
   };
 });
-
-export const prepareSshRegistration = (input: SshConnectionInput) =>
-  provisionSshRegistration(input).pipe(Effect.map(({ registration }) => registration));
 
 const registerSshConnection = Effect.fn(
   "clientRuntime.connection.onboarding.registerSshConnection",
