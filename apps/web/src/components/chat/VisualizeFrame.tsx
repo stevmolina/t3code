@@ -1,5 +1,5 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   clampHtmlRenderHeight,
   htmlRenderFileName,
@@ -11,7 +11,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
 import { useComposerHandleContext } from "~/composerHandleContext";
-import { m } from "~/i18n/messages";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
@@ -39,6 +38,7 @@ export function VisualizeFrame(props: {
   readonly fallback: ReactNode;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { attachmentId, title } = props.render;
   const resource = {
     _tag: "attachment" as const,
@@ -82,7 +82,7 @@ export function VisualizeFrame(props: {
     };
     window.addEventListener("message", draftFollowUp);
     return () => window.removeEventListener("message", draftFollowUp);
-  }, [composerRef, expanded]);
+  }, [composerRef, expanded, m]);
   if (src === null && assetUrl._tag === "Failure") return props.fallback;
   return (
     <div

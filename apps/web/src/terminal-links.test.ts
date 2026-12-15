@@ -41,6 +41,9 @@ describe("extractTerminalLinks", () => {
     ["/Users/jane/My App", "/Users/jane/My App/src/index.ts:12:7"],
     [String.raw`C:\Users\Jane Doe\app`, String.raw`C:\Users\Jane Doe\app\src\index.ts:12`],
     [String.raw`C:\Work\My App`, "C:/Work/My App/src/index.ts:12"],
+    ["/Users/jane/My [App](v1)", "/Users/jane/My [App](v1)/src/index.ts:12"],
+    ["/Users/jane/My App", "/Users/jane/My App/src/foo[bar](baz).ts"],
+    ["/Users/jane/My App", "/Users/jane/My App/src/foo](baz).ts"],
   ])(
     "finds an unquoted path under the terminal's folder %s, whose name has a space",
     (folder, text) => {
@@ -49,6 +52,7 @@ describe("extractTerminalLinks", () => {
         `    at run (${text})`,
         `error at ${text}: failed`,
         `**${text}**`,
+        `${text}。次へ`,
       ]) {
         const start = line.indexOf(text);
         expect(extractTerminalLinks(line, folder)).toEqual([
@@ -57,6 +61,18 @@ describe("extractTerminalLinks", () => {
       }
     },
   );
+
+  it("ends a path under the terminal's spaced folder at a Markdown link destination", () => {
+    expect(
+      extractTerminalLinks(
+        "[see /Users/jane/My App/src/index.ts](https://example.com)",
+        "/Users/jane/My App",
+      ),
+    ).toEqual([
+      { kind: "path", text: "/Users/jane/My App/src/index.ts", start: 5, end: 36 },
+      { kind: "url", text: "https://example.com", start: 38, end: 57 },
+    ]);
+  });
 
   it("does not read a sibling folder as the terminal's folder", () => {
     expect(
@@ -174,6 +190,34 @@ describe("extractTerminalLinks", () => {
     expect(extractTerminalLinks(line).map((link) => link.text)).toEqual(texts);
   });
 
+  it.each([
+    ["'Smith, John.pdf'  notes.md", [["Smith, John.pdf", []]]],
+    ['  File "Launch plan, v2!.py", line 3, in <module>', [["Launch plan, v2!.py:3", []]]],
+    ["'Q&A notes/file.md'", [["Q&A notes/file.md", ["notes/file.md"]]]],
+    [
+      'raise ValueError("Bad config, config/app.yaml:12 and src/a.ts")',
+      [["Bad config, config/app.yaml:12 and src/a.ts", ["config/app.yaml:12", "src/a.ts"]]],
+    ],
+    ['sh -c "cd app && ./run.sh"', [["cd app && ./run.sh", ["./run.sh"]]]],
+    [
+      'echo "Bad config, a/b redis://host/0 src/a.ts"',
+      [
+        ["a/b", []],
+        ["src/a.ts", []],
+      ],
+    ],
+  ])(
+    "keeps a comma, ampersand or exclamation mark in the quoted name of %j and offers the paths inside it",
+    (line, links) => {
+      expect(
+        extractTerminalLinks(line).map((link) => [
+          link.text,
+          (link.inner ?? []).map((inner) => inner.text),
+        ]),
+      ).toEqual(links);
+    },
+  );
+
   it("finds no path in the tail of a scheme URL with an apostrophe", () => {
     expect(extractTerminalLinks("at s3://bucket/Theo’s/key")).toEqual([]);
   });
@@ -237,6 +281,27 @@ describe("extractTerminalLinks", () => {
     ]);
   });
 
+  it.each([
+    "app/@modal/(.)photo/[id]/page.tsx:3:5",
+    "app/feed/(..)photo/[id]/page.tsx:3:5",
+    "app/(...)photo/page.tsx:3:5",
+    "app/a/b/(..)(..)photo/page.tsx:3:5",
+  ])("keeps the Next.js intercepting route %s whole in a tsc error", (text) => {
+    expect(extractTerminalLinks(`${text} - error TS2322: Type 'number' is not assignable`)).toEqual(
+      [{ kind: "path", text, start: 0, end: text.length }],
+    );
+  });
+
+  it.each([
+    "src/routes/[id=integer]/+page.ts:3:5",
+    "src/routes/[[lang=locale]]/+page.server.ts:3:5",
+    "src/routes/[...rest=path]/+page.ts:3:5",
+  ])("keeps the SvelteKit param matcher route %s whole in a tsc error", (text) => {
+    expect(extractTerminalLinks(`${text} - error TS2322: Type 'number' is not assignable`)).toEqual(
+      [{ kind: "path", text, start: 0, end: text.length }],
+    );
+  });
+
   it.each([["./src/a.js:1:function inner() {", "./src/a.js:1:function", "./src/a.js:1"]])(
     "keeps %s whole and offers its location as the fallback",
     (line, text, fallback) => {
@@ -251,6 +316,46 @@ describe("extractTerminalLinks", () => {
       ]);
     },
   );
+
+  it.each([
+    ["./src/a.js:function inner() {", "./src/a.js:function", "./src/a.js"],
+    ["/repo/src/a.js:function inner() {", "/repo/src/a.js:function", "/repo/src/a.js"],
+    ["C:\\repo\\a.js:const x = 1", "C:\\repo\\a.js:const", "C:\\repo\\a.js"],
+  ])(
+    "offers the file name of the grep match %s without a line as the fallback",
+    (line, text, fallback) => {
+      expect(extractTerminalLinks(line)).toEqual([
+        {
+          kind: "path",
+          text,
+          start: 0,
+          end: text.length,
+          fallback: { text: fallback, end: fallback.length },
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    "PATH=/usr/local/bin:/usr/bin",
+    "-v /tmp/app.sock:/run/app.sock:ro",
+    "/opt/node-v20.1.0:/usr/bin",
+  ])("offers no file name fallback for the colon list %s", (line) => {
+    expect(extractTerminalLinks(line).every((link) => link.fallback === undefined)).toBe(true);
+  });
+
+  it("offers the closing location in a bare C# compiler diagnostic as the fallback", () => {
+    const text = "Program.cs(12,5)";
+    expect(extractTerminalLinks(`${text}: error CS1002: ; expected`)).toEqual([
+      {
+        kind: "path",
+        text,
+        start: 0,
+        end: text.length,
+        fallback: { text: "Program.cs:12:5", end: text.length },
+      },
+    ]);
+  });
 
   it.each([['  File "/home/dev/app/x.py", line 12, in f', "/home/dev/app/x.py"]])(
     "opens the quoted path at the line that follows it in %s",
