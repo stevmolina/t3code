@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { TerminalClipboardScanner } from "./osc52";
+import { TerminalClipboardScanner } from "@t3tools/terminal-ghostty/osc52";
 
 const encode = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 const link = "https://claude.ai/oauth/authorize?code=true&state=abc123";
