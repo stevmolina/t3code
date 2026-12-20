@@ -1583,7 +1583,9 @@ export class GhosttyTerminalSurface {
         snapshot.cursorY,
       ).text.trimEnd();
     }
-    this.sendTypedInput(data);
+    // A Ctrl, Alt or Meta chord is a command to the program, so the selection stays to copy.
+    if (event.ctrlKey || event.altKey || event.metaKey) this.options.onData(data);
+    else this.sendTypedInput(data);
   };
 
   private readonly onKeyUp = (event: KeyboardEvent) => {
